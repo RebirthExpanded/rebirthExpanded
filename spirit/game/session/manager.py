@@ -204,11 +204,13 @@ class GameSessionManager:
             solitaire_id=solitaire_id, request_id=request_id,
         )
 
-    def _bot_deck(self) -> dict:
-        """A full 60-card starter list so the AI has a legal pile to play."""
-        from spirit.game.starter_content import STARTER_DECKS, build_deck_data
-        name, decklist = random.choice(STARTER_DECKS)
-        return build_deck_data(name, decklist)
+    def _bot_deck(self):
+        """One of the bot's decks at random (spirit.game.bot_decks), each with
+        the brain that plays it: the Alakazam rule bot or the Z3rox agent
+        (offered only when torch/numpy import)."""
+        from spirit.game import bot_decks
+        deck = random.choice(bot_decks.available())
+        return deck.key, deck.deck_data()
 
     def _cancel_fill_task(self, entry: dict):
         task = entry.pop("fill_task", None) if entry else None
@@ -251,6 +253,8 @@ class GameSessionManager:
             f"{client.player.username} vs {BOT_DISPLAY_NAME} ({solitaire_id})"
         )
 
+        bot_deck_key, bot_deck = self._bot_deck()
+        logging.info(f"[Matchmaking] Bot deck for {game_id}: {bot_deck_key}")
         self.pending_pairings[game_id] = {
             "players": {
                 client.player.account_id: {
@@ -260,7 +264,8 @@ class GameSessionManager:
                 },
                 bot_id: {
                     "client": None,
-                    "deck": self._bot_deck(),
+                    "deck": bot_deck,
+                    "bot_deck": bot_deck_key,
                     "ready": True,
                 },
             },

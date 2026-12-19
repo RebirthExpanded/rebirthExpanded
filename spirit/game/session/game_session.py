@@ -508,13 +508,21 @@ class GameSession:
             deck = info["deck"]
             
             if client is None:
-                # Mock AI Bot
+                # Mock AI Bot, played by the brain of its bot deck.
                 logging.info(f"[Session {self.game_id}] Initializing AI Bot as opponent.")
+                brain = None
+                if info.get("bot_deck"):
+                    try:
+                        from spirit.game import bot_decks
+                        brain = bot_decks.get(info["bot_deck"]).make_brain()
+                    except Exception:
+                        logging.exception(f"[Session {self.game_id}] bot brain unavailable; rule bot plays")
                 self.players[account_id] = AIPlayer(
                     bot_id=account_id,
                     bot_name="Bot",
                     deck_data=deck,
                     session=self,
+                    brain=brain,
                 )
             else:
                 # Real TCP player

@@ -66,6 +66,10 @@ async def play_one(p1: str, p2: str, seed: int, timeout: float):
     finally:
         session.cleanup()
     result["turns"] = session.turn_state.turn_number
+    for pid, label in ((E.P1, p1), (E.P2, p2)):
+        stats = getattr(session.players[pid].brain, "stats", None)
+        if stats:
+            result.setdefault("stats", {})[label] = dict(sorted(stats.items()))
     result["seconds"] = round(time.time() - t0, 1)
     side = {E.P1: f"p1({p1})", E.P2: f"p2({p2})"}
     result["winner"] = side.get(result.get("winner"), result.get("winner"))
@@ -83,6 +87,8 @@ async def main_async(args):
               f"turns={r['turns']} {r['seconds']}s", flush=True)
         if r.get("crash"):
             print(r["crash"], flush=True)
+        for label, stats in (r.get("stats") or {}).items():
+            print(f"   {label} decisions: {stats}", flush=True)
         w = r.get("winner") or "none"
         name = w.split("(")[-1].rstrip(")") if "(" in w else w
         wins[name] = wins.get(name, 0) + 1
