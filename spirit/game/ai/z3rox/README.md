@@ -35,3 +35,22 @@ copy and the two exploiter agents.
 Register the card pool through `runtime.api()` (the top-level `cg.api` the agent
 imports), never through `spirit.game.ai.z3rox.cg.api`, which would be a second,
 empty module object.
+
+## Card pool (`pool_map.json`, `out/`)
+
+`spirit/tools/build_z3rox_pool.py` maps this server's cards onto the ids the model
+knows (see its docstring for the three steps):
+
+- competition cards keep their competition id (all 1,267 matched by expansion + number,
+  name and HP); reprints share one id;
+- competition attacks keep their competition id where the text embedding matches the
+  shipped row (1,458 of 1,554); the rest get new ids;
+- every other card / attack gets a new id after the competition's (1268+ / 1557+),
+  with a text embedding built the upstream way (all-mpnet-base-v2). Their effect "atom"
+  rows cannot be rebuilt and read as zeros.
+
+`out/card_text_emb.npy` and `out/attack_text_emb.npy` are the widened tables (float16);
+the atom tables are as shipped. `spirit.game.ai.z3rox_pool.register()` builds the
+CardData / Attack list from our definitions and this map at start-up.
+
+Re-run the tool after adding cards; a card missing from the map reads as id 0 (zeros).
