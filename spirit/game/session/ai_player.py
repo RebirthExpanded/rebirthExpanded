@@ -3,9 +3,14 @@ from typing import Dict, Any
 from .player_abstract import GamePlayer
 
 class AIPlayer(GamePlayer):
-    def __init__(self, bot_id: str, bot_name: str, deck_data: Dict[str, Any], session: Any):
+    def __init__(self, bot_id: str, bot_name: str, deck_data: Dict[str, Any], session: Any,
+                 brain: Any = None):
         super().__init__(account_id=bot_id, username=bot_name, deck_data=deck_data)
         self.session = session
+        # Decision hooks (spirit.game.session.ai_brain). The default brain is
+        # the classic rule bot; a deck can bring its own (the Z3rox agent).
+        from .ai_brain import DefaultBrain
+        self.brain = brain or DefaultBrain()
 
     async def send_packet(self, name: str, value: Dict[str, Any], flags: int = 0):
         # AI ignores visual animations but updates its internal model

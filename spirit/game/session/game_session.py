@@ -1959,7 +1959,7 @@ class GameSession:
         """
         player = self.players[player_id]
         if isinstance(player, AIPlayer):
-            return 0
+            return await player.brain.choose_button(self, player_id, prompt, buttons, default=0)
         counter = self._next_selection_counter(player_id)
         choice_data = await self.prompt_selection_message(
             player,
@@ -2012,7 +2012,9 @@ class GameSession:
         if not display or count <= 0:
             return []
         if isinstance(player, AIPlayer):
-            return valid[:count]
+            return await player.brain.pick_cards(
+                self, player_id, source_entity_id, cards, count, minimum, prompt,
+                display_cards, default=valid[:count])
 
         # Clamp to the pickable set: a look-at/search with no (or few) matches
         # still shows the browser, Done enabled once every match is taken.
@@ -2195,7 +2197,9 @@ class GameSession:
         if not valid or count <= 0:
             return []
         if isinstance(player, AIPlayer):
-            return valid[:count]
+            return await player.brain.pick_entities(
+                self, player_id, source_entity_id, cards, count, minimum, prompt,
+                default=valid[:count])
 
         min_to_select = count if minimum is None else minimum
         forced = min_to_select > 0
@@ -2270,7 +2274,10 @@ class GameSession:
 
         player = self.players[player_id]
         if isinstance(player, AIPlayer):
-            return automatic_payment()
+            picked = await player.brain.pick_energy_units(
+                self, player_id, source_entity_id, energies, amount, prompt,
+                default=automatic_payment())
+            return picked if enough(picked) else automatic_payment()
 
         valid = [energy.entity_id for energy in energies]
         node = {
@@ -2323,7 +2330,9 @@ class GameSession:
         if not valid or count <= 0:
             return {}
         if isinstance(player, AIPlayer):
-            return {valid[0]: count}
+            return await player.brain.place_counters(
+                self, player_id, source_entity_id, candidates, count, minimum,
+                default={valid[0]: count})
         needed = count if minimum is None else max(0, min(minimum, count))
 
         node = {
@@ -3591,6 +3600,9 @@ class GameSession:
         chooser_id = self.turn_state.promotion_chooser.pop(player_id, player_id)
         player = self.players[chooser_id]
         picked = candidates[0]
+        if isinstance(player, AIPlayer) and len(candidates) > 1:
+            choice = await player.brain.pick_new_active(self, chooser_id, candidates, default=picked)
+            picked = choice if choice in candidates else picked
         if not isinstance(player, AIPlayer) and len(candidates) > 1:
             offer = self._placement_offer_value(
                 chooser_id, PROMPT_CHOOSE_NEW_ACTIVE, candidates, TARGET_TYPE_ACTIVE
@@ -4477,7 +4489,7 @@ class GameSession:
             )
             if is_ai:
                 self.turn_state.auto_select_attack_entity_id = None
-                picked = choose_action(self, active_id, target_map)
+                picked = await player.brain.choose_main(self, active_id, target_map)
                 if picked is None:
                     logging.info(
                         f"[Session {self.game_id}] {player.screen_name} "
@@ -6932,7 +6944,10 @@ class GameSession:
                 basics = board.setup_active_candidates(
                     player_id, self._going_second(player_id))
                 if basics:
-                    await self._place_setup_card(player_id, basics[0].entity_id, active_area)
+                    choice = await player.brain.pick_setup_active(
+                        self, player_id, basics, default=basics[0])
+                    choice = choice if choice in basics else basics[0]
+                    await self._place_setup_card(player_id, choice.entity_id, active_area)
                 return
 
             await self._send_pause_prompt(player, PROMPT_CHOOSE_ACTIVE)
@@ -6983,8 +6998,10 @@ class GameSession:
 
         try:
             if isinstance(player, AIPlayer):
-                for card in board.setup_bench_candidates(
-                        player_id, self._going_second(player_id))[:BENCH_CAPACITY]:
+                cands = board.setup_bench_candidates(player_id, self._going_second(player_id))
+                picks = await player.brain.pick_setup_bench(
+                    self, player_id, cands, default=cands[:BENCH_CAPACITY])
+                for card in [c for c in picks if c in cands][:BENCH_CAPACITY]:
                     await self._place_setup_card(player_id, card.entity_id, bench_area)
                 return
 
