@@ -12,3 +12,11 @@ requests>=2.31.0      # set-importer download tool (spirit/tools/import_set.py)
 # NOTE: grpcio-tools is NOT needed to RUN the server — the protobuf classes under
 # spirit/protobuf/ are already compiled and committed. Install it only if you want to
 # regenerate them from the .proto sources:  pip install grpcio-tools==1.80.0
+
+# Z3rox bot (spirit/game/ai/z3rox): the 7th-place Kaggle PTCG agent runs on PyTorch (CPU only).
+# PyPI's Linux torch wheel pulls the CUDA stack (several GB); take the CPU build from PyTorch's
+# index there. Windows/macOS wheels on PyPI are CPU-only already.
+numpy>=2.0
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu ; sys_platform == "linux"
+torch==2.16.0 ; sys_platform != "linux"
