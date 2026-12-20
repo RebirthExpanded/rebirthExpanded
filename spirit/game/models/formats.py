@@ -29,6 +29,7 @@ class GameFormat:
         extra_legal_cards: Optional[List[str]] = None,
         legal_from: Optional[Dict[str, int]] = None,
         legal_regulations: Optional[List[str]] = None,
+        legal_names: Optional[List[str]] = None,
     ):
         self.key = key
         self.guid = str(guid).lower()
@@ -43,6 +44,9 @@ class GameFormat:
         # Regulation marks legal whatever set the card is in (Standard: every
         # H, I and J card, the Japan-only sets' and old-set reprints' too).
         self.legal_regulations = [str(r).upper() for r in (legal_regulations or [])]
+        # Trainer / Energy names legal in every print (the official "older
+        # series cards you can use" list); each print plays its newest text.
+        self.legal_names = [str(n) for n in (legal_names or [])]
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "GameFormat":
@@ -66,6 +70,9 @@ class GameFormat:
         regulations = data.get("legalRegulations", [])
         if not isinstance(regulations, list) or not all(isinstance(r, str) for r in regulations):
             raise ValueError(f"format '{key}': 'legalRegulations' must be a list of marks")
+        names = data.get("legalNames", [])
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ValueError(f"format '{key}': 'legalNames' must be a list of card names")
         return cls(
             key=key,
             guid=str(guid),
@@ -76,6 +83,7 @@ class GameFormat:
             extra_legal_cards=data.get("extraLegalCards", []),
             legal_from=legal_from,
             legal_regulations=regulations,
+            legal_names=names,
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -89,6 +97,7 @@ class GameFormat:
             "extraLegalCards": list(self.extra_legal_cards),
             "legalFrom": dict(self.legal_from),
             **({"legalRegulations": list(self.legal_regulations)} if self.legal_regulations else {}),
+            **({"legalNames": list(self.legal_names)} if self.legal_names else {}),
         }
 
     def allows_set(self, set_code: Optional[str]) -> bool:

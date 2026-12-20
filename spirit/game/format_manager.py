@@ -102,6 +102,8 @@ class FormatManager:
         self._by_guid: Dict[str, GameFormat] = {}
         self._ref_cache: Dict[str, Tuple[Set[str], Set[str]]] = {}
         self._ref_cache_stamp = -1
+        self._ace_names: Set[str] = set()
+        self._ace_stamp = -1
         self.load_formats()
 
     def load_formats(self):
@@ -204,10 +206,40 @@ class FormatManager:
         set_code = card.get_attribute_value(AttrID.SET_KEY) or card.key
         if fmt.allows_set(set_code):
             return True
+        definition = def_for(card.guid)
         if fmt.legal_regulations:
-            mark = getattr(def_for(card.guid), "regulation_mark", None)
-            return bool(mark) and mark.upper() in fmt.legal_regulations
-        return False
+            mark = getattr(definition, "regulation_mark", None)
+            if mark and mark.upper() in fmt.legal_regulations:
+                return True
+        return self._legal_by_name(fmt, card, definition)
+
+    def _legal_by_name(self, fmt: GameFormat, card, definition) -> bool:
+        """The format's list of older Trainers / Energy usable in any print.
+        Pokemon never: an older print with the same effect is not legal.
+        A listed ACE SPEC (Master Ball) is not stood in for by an older
+        print of the same name that is not ACE SPEC."""
+        if not fmt.legal_names or definition is None:
+            return False
+        if card.get_attribute_value(AttrID.CARD_TYPE) == CardType.POKEMON.value:
+            return False
+        name = getattr(definition, "display_name", None) or ""
+        if name not in fmt.legal_names:
+            return False
+        if name in self._ace_spec_names():
+            return "ACE SPEC" in (definition.subtypes or [])
+        return True
+
+    def _ace_spec_names(self) -> Set[str]:
+        """Names some print of which is ACE SPEC (recomputed if the pool reloads)."""
+        if self._ace_stamp != len(card_loader.cards):
+            names = set()
+            for c in card_loader.cards:
+                d = def_for(c.guid)
+                if d is not None and "ACE SPEC" in (d.subtypes or []):
+                    names.add(getattr(d, "display_name", None) or "")
+            self._ace_names = names
+            self._ace_stamp = len(card_loader.cards)
+        return self._ace_names
 
     def is_card_legal(self, format_guid: str, card, now_ms: Optional[int] = None) -> bool:
         if not self.is_card_eventually_legal(format_guid, card):
