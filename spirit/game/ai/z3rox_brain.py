@@ -69,15 +69,16 @@ _init_lock = threading.Lock()
 _pool = None
 
 
-def _init_agent():
-    """Registers the card pool and loads the model (once per process)."""
+def _init_agent(model: str):
+    """Registers the card pool (once per process) and loads checkpoint `model`
+    (once per checkpoint)."""
     global _pool
+    from spirit.game.ai.z3rox import runtime
     with _init_lock:
         if _pool is None:
             from spirit.game.ai import z3rox_pool
-            from spirit.game.ai.z3rox import runtime
             _pool = z3rox_pool.register(runtime.api())
-            runtime.load()
+    runtime.load(model)
     return _pool
 
 
@@ -112,9 +113,12 @@ def _context_from_prompt(prompt: str, zone: str, opponent: bool) -> int:
 
 
 class Z3roxBrain(DefaultBrain):
+    """`model`: which checkpoint plays (runtime.MODELS), the one trained for
+    the deck this brain is given."""
     name = "z3rox"
 
-    def __init__(self):
+    def __init__(self, model: str = "dragapult"):
+        self.model = model
         self.agent = None
         self.pool = None
         self.player_id: Optional[str] = None
@@ -138,14 +142,14 @@ class Z3roxBrain(DefaultBrain):
             return True
         try:
             loop = asyncio.get_running_loop()
-            self.pool = await loop.run_in_executor(None, _init_agent)
+            self.pool = await loop.run_in_executor(None, _init_agent, self.model)
             from spirit.game.ai.z3rox.runtime import ZAgent
             guids = (session.players[player_id].deck_data or {}).get("piles", {}).get("deck") \
                 if isinstance(getattr(session.players[player_id], "deck_data", None), dict) else None
             deck = [self.pool.cid(g) for g in (guids or [])]
             if len(deck) != 60:
                 deck = self._deck_from_board(session, player_id)
-            self.agent = ZAgent(deck)
+            self.agent = ZAgent(deck, self.model)
             self.player_id = player_id
             return True
         except Exception:

@@ -1,5 +1,9 @@
 """Runs the Z3rox agent (7th place, Kaggle PTCG AI Battle Challenge, MIT) inside
-this server: one shared model, one ZAgent per game.
+this server: each checkpoint loaded once and shared, one ZAgent per game.
+
+Two checkpoints of the same code (MODELS): the Kaggle submission, which plays
+the Dragapult ex / Blaziken ex list, and the Alakazam agent trained in the
+same league (upstream exploiter_alakazam_nightmine_v5).
 
 The upstream deploy file (funcnet4_agent.py, kept for reference) holds a single
 game's state in module globals and loads the model at import, which suits a
@@ -7,13 +11,15 @@ Kaggle process playing one game. Here many bot games share one process, so:
 
 - load() pins the feature flags the checkpoint was trained with (they are not
   stored in it; see the upstream main.py), puts this folder on sys.path for the
-  agent's absolute imports (bytrl, funcnet, funcnet4, cg), and loads the model
-  once. The card pool must be registered in cg.api first.
+  agent's absolute imports (bytrl, funcnet, funcnet4, cg), and loads a
+  checkpoint the first time it is asked for. The card pool must be registered
+  in cg.api first. The flags are the same for both checkpoints; what differs
+  between them (pointer belief, GRU zone input) is read off the weights.
 - ZAgent keeps what upstream kept in globals per game: the GRU state, the KO
   tracker and the deck/prize tracker. Its act() is upstream agent() minus the
   lethal finder, which searches with the competition engine (not available).
 - Inference runs on one dedicated worker thread (infer_async), so a forward
-  pass never blocks the server's event loop and the shared model is never run
+  pass never blocks the server's event loop and a shared model is never run
   from two threads at once.
 """
 from __future__ import annotations
@@ -50,15 +56,22 @@ _FLAGS = {
     "FUNCNET4_LETHAL": "0",
 }
 
+# model key -> checkpoint file in this folder
+MODELS = {
+    "dragapult": "model.pth",
+    "alakazam": "model_alakazam.pth",
+}
+DEFAULT_MODEL = "dragapult"
+
 _lock = threading.Lock()
-_loaded = None          # the _Shared bundle once load() succeeded
+_loaded: Dict[str, "_Shared"] = {}   # model key -> its _Shared bundle
 _executor: Optional[ThreadPoolExecutor] = None
 
 
 class _Shared:
-    """Modules and the model, shared by every ZAgent."""
+    """Modules and one checkpoint's model, shared by every ZAgent playing it."""
 
-    def __init__(self):
+    def __init__(self, key: str):
         import numpy as np
         import torch
         from bytrl.actions import enumerate_actions
@@ -74,7 +87,7 @@ class _Shared:
         self.to_observation_class = to_observation_class
 
         torch.set_num_threads(max(1, int(os.environ.get("SPIRIT_BOT_TORCH_THREADS", "2"))))
-        sd = torch.load(os.path.join(HERE, "model.pth"), map_location="cpu")
+        sd = torch.load(os.path.join(HERE, MODELS[key]), map_location="cpu")
         sd = {k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()}
         dm = int(sd["encoder.layers.0.self_attn.in_proj_weight"].shape[1])
         ff = int(sd["encoder.layers.0.linear1.weight"].shape[0])
@@ -93,7 +106,7 @@ class _Shared:
         self.dkr = bool(DKR_FEAT and getattr(model, "num_words", None) == NUM_WORDS)
         self.loc = bool(LOC_FEAT and getattr(model, "enc_in_dim", 0) == ENC_DENSE_DIM_TF)
         self.prz = bool(PRZ_FEAT)
-        logging.info(f"[Z3rox] model loaded: d{dm} ff{ff} words={model.num_words} dkr={self.dkr} loc={self.loc}")
+        logging.info(f"[Z3rox] model {key} loaded: d{dm} ff{ff} words={model.num_words} dkr={self.dkr} loc={self.loc}")
 
 
 def _ensure_path() -> None:
@@ -113,27 +126,30 @@ def api():
     return importlib.import_module("cg.api")
 
 
-def load() -> _Shared:
-    """Imports the agent and loads the model (once). api().register_card_data
+def load(model: str = DEFAULT_MODEL) -> _Shared:
+    """Imports the agent and loads checkpoint `model` (once). api().register_card_data
     must have run before the first call."""
-    global _loaded, _executor
+    global _executor
     with _lock:
-        if _loaded is not None:
-            return _loaded
+        if model in _loaded:
+            return _loaded[model]
+        if model not in MODELS:
+            raise KeyError(f"Z3rox: unknown model {model!r}")
         _ensure_path()
         if not api().all_card_data():
             raise RuntimeError("Z3rox: card pool not registered (api().register_card_data)")
-        _loaded = _Shared()
-        _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="z3rox-infer")
-        return _loaded
+        _loaded[model] = _Shared(model)
+        if _executor is None:
+            _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="z3rox-infer")
+        return _loaded[model]
 
 
 class ZAgent:
     """One game's worth of agent state. `deck` is the 60 card ids it plays
-    (competition ids, as the model knows them)."""
+    (competition ids, as the model knows them); `model` a key of MODELS."""
 
-    def __init__(self, deck: List[int]):
-        self.shared = load()
+    def __init__(self, deck: List[int], model: str = DEFAULT_MODEL):
+        self.shared = load(model)
         self.deck = list(deck)
         self.state = None
         self.ko_tracker = None

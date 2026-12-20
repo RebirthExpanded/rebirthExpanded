@@ -10,6 +10,11 @@ From the upstream repository's root (the cleaned-up final version):
 
 - `bytrl/`, `funcnet/`, `funcnet4/` — encoder, model and helpers, unchanged.
 - `model.pth` — the submission checkpoint (10.7M parameters).
+- `model_alakazam.pth`, `deck_alakazam.csv` — upstream `exploiter_alakazam_nightmine_v5/`:
+  an Alakazam agent trained in the same league (9.7M parameters, final checkpoint of
+  9 August) and its list. Its bundle's code is the submission bundle's, file for file,
+  and its tables are the root's; only the weights and deck differ. It has no pointer
+  belief and no GRU zone input, which the loader reads off the weights.
 - `out/` — the card and attack tables (text embeddings, effect "atom" features),
   indexed by the competition engine's card / attack ids.
 - `deck.csv` — the Dragapult ex / Blaziken ex list the model was trained to play
@@ -19,7 +24,7 @@ From the upstream repository's root (the cleaned-up final version):
   holds one game in module globals and loads at import; do not import it here.
 
 Not vendored: the competition engine (`cg/`, competition use only), the Kaggle bundle
-copy and the two exploiter agents.
+copy and the Slowking exploiter.
 
 ## What is ours
 
@@ -29,8 +34,9 @@ copy and the two exploiter agents.
   `all_card_data()` / `all_attack()` serving the card pool this server registers. The
   search functions raise: there is no engine to search with, so the lethal finder
   (which searches) is off.
-- `runtime.py` — loads the model once per process and gives each game its own
-  `ZAgent` (GRU state, KO and prize trackers). Inference runs on one worker thread.
+- `runtime.py` — loads each checkpoint (`MODELS`) once per process and gives each game
+  its own `ZAgent` (GRU state, KO and prize trackers). Inference runs on one worker
+  thread. The second checkpoint adds about 50 MB.
 
 Register the card pool through `runtime.api()` (the top-level `cg.api` the agent
 imports), never through `spirit.game.ai.z3rox.cg.api`, which would be a second,

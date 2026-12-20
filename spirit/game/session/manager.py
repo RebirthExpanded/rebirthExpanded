@@ -206,8 +206,8 @@ class GameSessionManager:
 
     def _bot_deck(self):
         """One of the bot's decks at random (spirit.game.bot_decks), each with
-        the brain that plays it: the Alakazam rule bot or the Z3rox agent
-        (offered only when torch/numpy import)."""
+        the brain that plays it: the Z3rox agent's Alakazam or Dragapult ex /
+        Blaziken ex checkpoint."""
         from spirit.game import bot_decks
         deck = random.choice(bot_decks.available())
         return deck.key, deck.deck_data()

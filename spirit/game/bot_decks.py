@@ -1,16 +1,49 @@
-"""The bot's decks, each with the brain that plays it.
+"""The bot's decks, each with the brain that plays it. Both are played by the
+Z3rox agent (7th place, Kaggle PTCG AI Battle Challenge), each with the
+checkpoint trained for its list:
 
-- alakazam: the starter Alakazam list, played by the classic rule bot.
-- z3rox: the Dragapult ex / Blaziken ex list of the Z3rox agent (7th place,
-  Kaggle PTCG AI Battle Challenge), played by that agent. Four cards use
-  another print than the agent's list (Rare Candy, Ultra Ball, Judge, Boss's
-  Orders): the agent sees a card by what it does, not by its print.
+- alakazam: Alakazam / Dudunsparce, the list of the Alakazam agent of the
+  same league (upstream exploiter_alakazam_nightmine_v5).
+- z3rox: Dragapult ex / Blaziken ex, the list of the Kaggle submission. Four
+  cards use another print than the agent's list (Rare Candy, Ultra Ball,
+  Judge, Boss's Orders): the agent sees a card by what it does, not by its
+  print.
+
+Without PyTorch / numpy the agent cannot run; the decks are still offered and
+every decision gets the classic bot's answer (Z3roxBrain's fallback).
 """
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
 from typing import Callable, Dict, List
+
+# spirit/game/ai/z3rox/deck_alakazam.csv in our prints
+ALAKAZAM_AI_DECKLIST = """
+* 4 Abra MEG 54
+* 4 Kadabra MEG 55
+* 3 Alakazam MEG 56
+* 3 Dunsparce JTG 120
+* 2 Dudunsparce TEF 129
+* 1 Genesect SFA 40
+* 1 Shaymin DRI 10
+* 4 Dawn PFL 87
+* 4 Hilda WHT 84
+* 2 Boss's Orders MEG 114
+* 1 Lana's Aid TWM 155
+* 1 Xerosic's Machinations SFA 64
+* 4 Buddy-Buddy Poffin TEF 144
+* 4 Poké Pad POR 81
+* 3 Rare Candy MEG 125
+* 3 Enhanced Hammer TWM 148
+* 2 Sacred Ash DRI 168
+* 1 Lucky Helmet TWM 158
+* 2 Handheld Fan TWM 150
+* 4 Nighttime Mine ASC 197
+* 4 Telepathic Psychic Energy POR 88
+* 2 Psychic Energy Energy 5
+* 1 Enriching Energy SSP 191
+"""
 
 Z3ROX_DECKLIST = """
 * 4 Dreepy TWM 128
@@ -61,32 +94,29 @@ class BotDeck:
         return self.brain_factory()
 
 
-def _default_brain():
-    from spirit.game.session.ai_brain import DefaultBrain
-    return DefaultBrain()
-
-
-def _z3rox_brain():
-    from spirit.game.ai.z3rox_brain import Z3roxBrain
-    return Z3roxBrain()
+def _z3rox_brain(model: str) -> Callable[[], object]:
+    def make():
+        from spirit.game.ai.z3rox_brain import Z3roxBrain
+        return Z3roxBrain(model)
+    return make
 
 
 def _z3rox_available() -> bool:
-    """The agent needs PyTorch and numpy; without them the deck is not offered."""
+    """The agent needs PyTorch and numpy."""
     try:
         import numpy  # noqa: F401
         import torch  # noqa: F401
         return True
     except Exception as e:
-        logging.warning(f"[BotDecks] Z3rox bot unavailable: {e}")
+        logging.warning(f"[BotDecks] Z3rox agent unavailable, the bot plays its fallback: {e}")
         return False
 
 
 def _registry() -> Dict[str, BotDeck]:
-    from spirit.game.starter_content import ALAKAZAM_DECKLIST
     return {
-        "alakazam": BotDeck("alakazam", "Alakazam", ALAKAZAM_DECKLIST, _default_brain),
-        "z3rox": BotDeck("z3rox", "Dragapult Blaziken", Z3ROX_DECKLIST, _z3rox_brain,
+        "alakazam": BotDeck("alakazam", "Alakazam", ALAKAZAM_AI_DECKLIST, _z3rox_brain("alakazam"),
+                            available=_z3rox_available),
+        "z3rox": BotDeck("z3rox", "Dragapult Blaziken", Z3ROX_DECKLIST, _z3rox_brain("dragapult"),
                          available=_z3rox_available),
     }
 
@@ -96,4 +126,7 @@ def get(key: str) -> BotDeck:
 
 
 def available() -> List[BotDeck]:
-    return [d for d in _registry().values() if d.available()]
+    """The decks a bot match draws from: those whose brain can run, or all of
+    them when none can (they then play on the fallback)."""
+    decks = list(_registry().values())
+    return [d for d in decks if d.available()] or decks

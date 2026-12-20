@@ -2,8 +2,10 @@
 
     python -m spirit.tools.bot_match --p1 alakazam --p2 z3rox --games 10
 
-Each side is a bot deck from spirit.game.bot_decks (its decklist and brain).
-Prints the winner and reason of every game, the turn count, and any crash.
+Each side is a bot deck from spirit.game.bot_decks (its decklist and brain),
+or `rule`: the starter Alakazam list on the classic rule answers (the old bot,
+kept here as a baseline only). Prints the winner and reason of every game,
+the turn count, and any crash.
 """
 from __future__ import annotations
 
@@ -20,13 +22,22 @@ import os
 sys.path.insert(0, os.getcwd())
 
 
+def _deck(key: str):
+    from spirit.game import bot_decks
+    if key == "rule":
+        from spirit.game.session.ai_brain import DefaultBrain
+        from spirit.game.starter_content import ALAKAZAM_DECKLIST
+        return bot_decks.BotDeck("rule", "Alakazam", ALAKAZAM_DECKLIST, DefaultBrain)
+    return bot_decks.get(key)
+
+
 async def play_one(p1: str, p2: str, seed: int, timeout: float):
     from spirit.tools import effect_smoke as E
     from spirit.game.session.game_session import GameOver
     from spirit.game import bot_decks
 
     random.seed(seed)
-    d1, d2 = bot_decks.get(p1), bot_decks.get(p2)
+    d1, d2 = _deck(p1), _deck(p2)
     pairing = {
         "is_solo": True,
         "players": {
@@ -98,7 +109,7 @@ async def main_async(args):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--p1", default="alakazam")
-    p.add_argument("--p2", default="alakazam")
+    p.add_argument("--p2", default="z3rox")
     p.add_argument("--games", type=int, default=2)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--timeout", type=float, default=900.0)
