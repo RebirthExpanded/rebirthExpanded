@@ -128,10 +128,15 @@ def cabt_card_type(definition) -> int:
     return 1
 
 
+def card_name(definition) -> str:
+    """The card's English name. The Free_Energy basic Energy has no display name."""
+    return _norm(getattr(definition, "display_name", None) or getattr(definition, "name", None))
+
+
 def identity_key(definition) -> Tuple:
     """What makes two definitions the same card to the model."""
     kind = cabt_card_type(definition)
-    name = _norm(definition.display_name)
+    name = card_name(definition)
     if kind != 0:
         return (kind, name)
     return (kind, name, int(card_attr(definition, AttrID.HP, 0) or 0),
@@ -152,7 +157,7 @@ def card_fields(definition) -> Dict[str, Any]:
     stage = card_attr(definition, AttrID.STAGE)
     evolves = card_attr(definition, AttrID.EVOLUTION_LOGIC_FROM)
     return {
-        "name": _norm(definition.display_name),
+        "name": card_name(definition),
         "cardType": kind,
         "retreatCost": int(card_attr(definition, AttrID.RETREAT_COST, 0) or 0) if kind == 0 else 0,
         "hp": int(card_attr(definition, AttrID.HP, 0) or 0) if kind == 0 else 0,

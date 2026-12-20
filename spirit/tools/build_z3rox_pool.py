@@ -96,7 +96,10 @@ def cmd_export(args):
     identities = {}      # key -> {"guids": [...], "fields":..., "attacks": [...]}
     by_print = {}        # (set, number) -> key
     for guid, d in CARD_DEFS_BY_GUID.items():
-        if not getattr(d, "display_name", None) or getattr(d, "key", None) in (None, "CUSTOM"):
+        # The basic Energy that decklists resolve to ("Fire Energy Energy 2") lives in the
+        # Free_Energy set and has no display name; keep it, it is what the bot's decks hold.
+        if getattr(d, "key", None) in (None, "CUSTOM") or not (
+                getattr(d, "display_name", None) or getattr(d, "key", None) == "Free_Energy"):
             continue
         try:
             key = repr(zp.identity_key(d))
@@ -128,8 +131,11 @@ def cmd_export(args):
         by_name.setdefault(_norm_name(ent["fields"]["name"]), []).append(key)
 
     import difflib
-    basic_energy = {ent["fields"]["energyType"]: k for k, ent in identities.items()
-                    if ent["fields"]["cardType"] == 5}
+    # ids 1-8 by name: Fairy Energy also provides Psychic here, so the type alone would let it
+    # take Psychic Energy's id
+    basic_energy = {cid: k for k, ent in identities.items() if ent["fields"]["cardType"] == 5
+                    for cid, t in BASIC_ENERGY.items()
+                    if _norm_name(ent["fields"]["name"]) == _norm_name(f"{t} Energy")}
     matched, unmatched = {}, []
     for cid, c in sorted(cabt.items()):
         key = None
@@ -197,7 +203,8 @@ def cmd_embed(args):
                                        batch_size=64), dtype=np.float32)
 
     # attacks of competition cards -> competition attack ids (nearest shipped row)
-    shipped = np.load(os.path.join(args.tables, "attack_text_emb.npy")).astype(np.float32)
+    # the shipped rows only: after a finalize the table also holds our new attacks
+    shipped = np.load(os.path.join(args.tables, "attack_text_emb.npy"))[:UPSTREAM_ATTACKS].astype(np.float32)
     shipped_norm = shipped / np.maximum(np.linalg.norm(shipped, axis=1, keepdims=True), 1e-9)
     slots, texts = [], []
     for key in sorted(cabt_keys):
