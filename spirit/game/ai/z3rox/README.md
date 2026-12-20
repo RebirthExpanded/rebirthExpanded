@@ -15,6 +15,9 @@ From the upstream repository's root (the cleaned-up final version):
   9 August) and its list. Its bundle's code is the submission bundle's, file for file,
   and its tables are the root's; only the weights and deck differ. It has no pointer
   belief and no GRU zone input, which the loader reads off the weights.
+- `model_slowking.pth`, `deck_slowking.csv` — upstream `exploiter_slowking_v3/`, the
+  Slowking agent of the same league (final checkpoint of 13 August), same code and
+  tables, its own weights and list.
 - `out/` — the card and attack tables (text embeddings, effect "atom" features),
   indexed by the competition engine's card / attack ids.
 - `deck.csv` — the Dragapult ex / Blaziken ex list the model was trained to play
@@ -24,7 +27,7 @@ From the upstream repository's root (the cleaned-up final version):
   holds one game in module globals and loads at import; do not import it here.
 
 Not vendored: the competition engine (`cg/`, competition use only), the Kaggle bundle
-copy and the Slowking exploiter.
+copy.
 
 ## What is ours
 
@@ -36,7 +39,7 @@ copy and the Slowking exploiter.
   (which searches) is off.
 - `runtime.py` — loads each checkpoint (`MODELS`) once per process and gives each game
   its own `ZAgent` (GRU state, KO and prize trackers). Inference runs on one worker
-  thread. The second checkpoint adds about 50 MB.
+  thread. Each checkpoint after the first adds about 50 MB.
 
 Register the card pool through `runtime.api()` (the top-level `cg.api` the agent
 imports), never through `spirit.game.ai.z3rox.cg.api`, which would be a second,

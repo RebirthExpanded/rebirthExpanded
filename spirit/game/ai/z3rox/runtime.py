@@ -1,9 +1,10 @@
 """Runs the Z3rox agent (7th place, Kaggle PTCG AI Battle Challenge, MIT) inside
 this server: each checkpoint loaded once and shared, one ZAgent per game.
 
-Two checkpoints of the same code (MODELS): the Kaggle submission, which plays
-the Dragapult ex / Blaziken ex list, and the Alakazam agent trained in the
-same league (upstream exploiter_alakazam_nightmine_v5).
+Three checkpoints of the same code (MODELS): the Kaggle submission, which
+plays the Dragapult ex / Blaziken ex list, and the Alakazam and Slowking
+agents trained in the same league (upstream exploiter_alakazam_nightmine_v5,
+exploiter_slowking_v3).
 
 The upstream deploy file (funcnet4_agent.py, kept for reference) holds a single
 game's state in module globals and loads the model at import, which suits a
@@ -13,7 +14,7 @@ Kaggle process playing one game. Here many bot games share one process, so:
   stored in it; see the upstream main.py), puts this folder on sys.path for the
   agent's absolute imports (bytrl, funcnet, funcnet4, cg), and loads a
   checkpoint the first time it is asked for. The card pool must be registered
-  in cg.api first. The flags are the same for both checkpoints; what differs
+  in cg.api first. The flags are the same for every checkpoint; what differs
   between them (pointer belief, GRU zone input) is read off the weights.
 - ZAgent keeps what upstream kept in globals per game: the GRU state, the KO
   tracker and the deck/prize tracker. Its act() is upstream agent() minus the
@@ -60,6 +61,7 @@ _FLAGS = {
 MODELS = {
     "dragapult": "model.pth",
     "alakazam": "model_alakazam.pth",
+    "slowking": "model_slowking.pth",
 }
 DEFAULT_MODEL = "dragapult"
 

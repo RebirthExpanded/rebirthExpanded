@@ -4,10 +4,15 @@ checkpoint trained for its list:
 
 - alakazam: Alakazam / Dudunsparce, the list of the Alakazam agent of the
   same league (upstream exploiter_alakazam_nightmine_v5).
+- slowking: Slowking / Mega Kangaskhan ex, the list of the Slowking agent of
+  the same league (upstream exploiter_slowking_v3).
 - z3rox: Dragapult ex / Blaziken ex, the list of the Kaggle submission. Four
   cards use another print than the agent's list (Rare Candy, Ultra Ball,
   Judge, Boss's Orders): the agent sees a card by what it does, not by its
   print.
+
+Each list resolves to the agent's own 60 card ids (deck_<name>.csv in
+spirit/game/ai/z3rox for the league agents).
 
 Without PyTorch / numpy the agent cannot run; the decks are still offered and
 every decision gets the classic bot's answer (Z3roxBrain's fallback).
@@ -93,6 +98,33 @@ class BotDeck:
     def make_brain(self):
         return self.brain_factory()
 
+# spirit/game/ai/z3rox/deck_slowking.csv in our prints
+SLOWKING_AI_DECKLIST = """
+* 4 Slowpoke SCR 57
+* 4 Slowking SCR 58
+* 3 Mega Kangaskhan ex MEG 104
+* 2 Latias ex SSP 76
+* 2 Kyurem SFA 47
+* 2 Smoochum SSP 75
+* 1 Fezandipiti ex SFA 38
+* 1 Annihilape SSP 100
+* 1 Conkeldurr TWM 105
+* 1 Meowth ex POR 62
+* 4 Ciphermaniac's Codebreaking TEF 145
+* 4 Lillie's Determination MEG 119
+* 1 Colress's Tenacity SFA 57
+* 1 Hilda WHT 84
+* 4 Ultra Ball MEG 131
+* 4 Night Stretcher SFA 61
+* 4 Poké Pad POR 81
+* 3 Wondrous Patch PFL 94
+* 1 Prime Catcher TEF 157
+* 1 Switch MEG 130
+* 4 Academy at Night SFA 54
+* 4 Telepathic Psychic Energy POR 88
+* 4 Psychic Energy Energy 5
+"""
+
 
 def _z3rox_brain(model: str) -> Callable[[], object]:
     def make():
@@ -115,6 +147,8 @@ def _z3rox_available() -> bool:
 def _registry() -> Dict[str, BotDeck]:
     return {
         "alakazam": BotDeck("alakazam", "Alakazam", ALAKAZAM_AI_DECKLIST, _z3rox_brain("alakazam"),
+                            available=_z3rox_available),
+        "slowking": BotDeck("slowking", "Slowking", SLOWKING_AI_DECKLIST, _z3rox_brain("slowking"),
                             available=_z3rox_available),
         "z3rox": BotDeck("z3rox", "Dragapult Blaziken", Z3ROX_DECKLIST, _z3rox_brain("dragapult"),
                          available=_z3rox_available),
