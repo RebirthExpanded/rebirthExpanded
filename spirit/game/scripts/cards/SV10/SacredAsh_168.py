@@ -3,21 +3,24 @@ from spirit.game.attributes import Rarities
 from spirit.game.session.effects import is_pokemon_card
 
 
+# Erratum: "Shuffle up to 5 Pokemon from your discard pile into your deck."
+# With 4 or fewer there, any 1 of them up to all of them; every print plays
+# this text (XY2 and ME3 are reprints of this script).
 def sacred_ash_condition(board, player_id):
     discard = board.find_player_area(player_id, "discard")
     if discard is None:
         return False
-    return sum(1 for c in discard.children if is_pokemon_card(c)) >= 5
+    return any(is_pokemon_card(c) for c in discard.children)
 
 
 async def sacred_ash(ctx):
-    """Shuffle 5 Pokémon from your discard pile into your deck."""
+    """Shuffle up to 5 Pokémon from your discard pile into your deck."""
     pokemon = [c for c in ctx.recoverable_discard() if is_pokemon_card(c)]
-    if len(pokemon) < 5:
+    if not pokemon:
         return
     picks = await ctx.choose_cards(
-        pokemon, 5, minimum=5,
-        prompt="Choose 5 Pokémon to shuffle into your deck.",
+        pokemon, min(5, len(pokemon)), minimum=1,
+        prompt="Choose up to 5 Pokémon to shuffle into your deck.",
     )
     if picks:
         await ctx.shuffle_into_deck(picks)
