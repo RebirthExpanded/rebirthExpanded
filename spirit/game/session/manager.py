@@ -204,12 +204,19 @@ class GameSessionManager:
             solitaire_id=solitaire_id, request_id=request_id,
         )
 
-    def _bot_deck(self):
+    def _bot_deck(self, human_deck: Optional[dict] = None):
         """One of the bot's decks at random (spirit.game.bot_decks), each with
         the brain that plays it: the Z3rox agent's Alakazam, Slowking or
-        Dragapult ex / Blaziken ex checkpoint."""
+        Dragapult ex / Blaziken ex checkpoint. Against a Standard-legal deck,
+        only the Standard-legal bot decks."""
         from spirit.game import bot_decks
-        deck = random.choice(bot_decks.available())
+        standard = False
+        if human_deck:
+            try:
+                standard = bot_decks.is_standard_deck(human_deck)
+            except Exception as e:  # a validation failure must not stop the match
+                logging.warning(f"[Matchmaking] Could not check the player's deck format: {e}")
+        deck = random.choice(bot_decks.available(standard_only=standard))
         return deck.key, deck.deck_data()
 
     def _cancel_fill_task(self, entry: dict):
@@ -253,7 +260,7 @@ class GameSessionManager:
             f"{client.player.username} vs {BOT_DISPLAY_NAME} ({solitaire_id})"
         )
 
-        bot_deck_key, bot_deck = self._bot_deck()
+        bot_deck_key, bot_deck = self._bot_deck(human_deck)
         logging.info(f"[Matchmaking] Bot deck for {game_id}: {bot_deck_key}")
         self.pending_pairings[game_id] = {
             "players": {

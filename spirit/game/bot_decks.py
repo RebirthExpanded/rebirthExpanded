@@ -14,6 +14,11 @@ checkpoint trained for its list:
 Each list resolves to the agent's own 60 card ids (deck_<name>.csv in
 spirit/game/ai/z3rox for the league agents).
 
+A player whose deck is Standard-legal meets only the bot decks that are
+Standard-legal too (available(standard_only=True)); legality is the server's
+own deck validation, so a list that rotates out stops being offered there by
+itself.
+
 Without PyTorch / numpy the agent cannot run; the decks are still offered and
 every decision gets the classic bot's answer (Z3roxBrain's fallback).
 """
@@ -98,6 +103,17 @@ class BotDeck:
     def make_brain(self):
         return self.brain_factory()
 
+    def is_standard(self) -> bool:
+        return is_standard_deck(self.deck_data())
+
+
+def is_standard_deck(deck_data: dict) -> bool:
+    """Whether a deck passes the server's deck validation for Standard."""
+    from spirit.game.attributes import DeckFormat
+    from spirit.game.rules import DeckValidator
+    rows = DeckValidator(deck_data).validate([DeckFormat.STANDARD.value])
+    return bool(rows) and bool(rows[0]["valid"])
+
 # spirit/game/ai/z3rox/deck_slowking.csv in our prints
 SLOWKING_AI_DECKLIST = """
 * 4 Slowpoke SCR 57
@@ -159,8 +175,15 @@ def get(key: str) -> BotDeck:
     return _registry()[key]
 
 
-def available() -> List[BotDeck]:
+def available(standard_only: bool = False) -> List[BotDeck]:
     """The decks a bot match draws from: those whose brain can run, or all of
-    them when none can (they then play on the fallback)."""
+    them when none can (they then play on the fallback). With standard_only,
+    only the Standard-legal ones -- unless there is none, then all of them."""
     decks = list(_registry().values())
-    return [d for d in decks if d.available()] or decks
+    decks = [d for d in decks if d.available()] or decks
+    if standard_only:
+        standard = [d for d in decks if d.is_standard()]
+        if standard:
+            return standard
+        logging.warning("[BotDecks] no Standard-legal bot deck; drawing from all of them")
+    return decks
